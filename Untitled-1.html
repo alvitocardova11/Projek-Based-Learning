@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>WebGIS PBL - Kab. Lima Puluh Kota</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+  <style>
+    body { margin: 0; }
+    #map { height: 100vh; width: 100%; }
+
+    #search-box {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      z-index: 1000;
+      background: white;
+      padding: 6px 8px;
+      border-radius: 4px;
+      box-shadow: 0 0 5px rgba(0,0,0,0.3);
+      font-family: sans-serif;
+    }
+
+    #search-input { width: 220px; padding: 4px; }
+
+    .leaflet-control-layers {
+      position: absolute !important;
+      bottom: 50px;
+      right: 10px;
+      z-index: 1000;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="search-box">
+    <input type="text" id="search-input" placeholder="Cari kecamatan / kelurahan...">
+    <button id="search-btn" onclick="searchWilayah()" disabled>Cari</button>
+  </div>
+
+  <div id="map"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    var map = L.map('map', { zoomControl:false }).setView([-0.2, 100.7], 10);
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    // BASEMAP
+    var osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png');
+    var topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png');
+    var sat = L.tileLayer('http://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}');
+
+    var baseMaps = {
+      "OpenStreetMap": osm,
+      "Topo Map": topo,
+      "Google Satellite": sat
+    };
+
+    var overlayMaps = {};
+
+    var layerControl = L.control.layers(baseMaps, overlayMaps).addTo(map);
+    osm.addTo(map);
+
+    var kecLayer = null;
+    var kelLayer = null;
+    var dataLoaded = false;
+
+    // KECAMATAN
+    fetch("13.07_kecamatan.geojson")
+      .then(res => res.json())
+      .then(data => {
+        kecLayer = L.geoJSON(data, {
+          style: { color:"red", weight:2, fillColor:"yellow", fillOpacity:0.25 },
+          onEachFeature: (feature, layer)=> {
+            var p = feature.properties;
+            layer.bindPopup("<b>Kecamatan:</b> "+p.nm_kecamatan);
+          }
+        }).addTo(map);
+
+        overlayMaps["Batas Kecamatan"] = kecLayer;
+        layerControl.addOverlay(kecLayer, "Batas Kecamatan");
+
+        map.fitBounds(kecLayer.getBounds());
+        enableSearch();
+      });
+
+    // KELURAHAN
+    fetch("13.07_kelurahan.geojson")
+      .then(res => res.json())
+      .then(data => {
+        kelLayer = L.geoJSON(data, {
+          style: { color:"blue", weight:1, fillColor:"lightblue", fillOpacity:0.25 },
+          onEachFeature: (feature, layer)=> {
+            var p = feature.properties;
+            layer.bindPopup(
+              "<b>Kelurahan:</b> "+p.nm_kelurahan+"<br>" +
+              "<b>Kecamatan:</b> "+p.nm_kecamatan
+            );
+          }
+        }).addTo(map);
+
+        overlayMaps["Batas Kelurahan"] = kelLayer;
+        layerControl.addOverlay(kelLayer, "Batas Kelurahan");
+
+        enableSearch();
+      });
+
+    function enableSearch(){
+      if(kecLayer && kelLayer){
+        document.getElementById("search-btn").disabled = false;
+      }
+    }
+
+    // SEARCH FUNGSI BARU (cari dua field)
+    function searchWilayah(){
+      var keyword = document.getElementById("search-input").value.trim().toLowerCase();
+      var found = null;
+
+      kelLayer.eachLayer(function(layer){
+        var p = layer.feature.properties;
+        if((p.nm_kelurahan || "").toLowerCase().includes(keyword)){
+          found = layer;
+        }
+      });
+
+      if(!found){
+        kecLayer.eachLayer(function(layer){
+          var p = layer.feature.properties;
+          if((p.nm_kecamatan || "").toLowerCase().includes(keyword)){
+            found = layer;
+          }
+        });
+      }
+
+      if(found){
+        map.fitBounds(found.getBounds());
+        found.openPopup();
+      } else {
+        alert("Wilayah tidak ditemukan.");
+      }
+    }
+
+    document.getElementById("search-input").addEventListener("keyup", e=>{
+      if(e.key==="Enter") searchWilayah();
+    });
+  </script>
+</body>
+</html>
